@@ -39,9 +39,9 @@ namespace MainConfigSchema
 			section.rfind("lldv.", 0) == 0 ||
 			section == "logging" ||
 			section == "decklink" ||
+			section == "pattern" ||
 			section == "shortcuts" ||
 			section == "player" ||
-			section == "pattern" ||
 			section == "p010_conversion" ||
 			section == "ppm_correction" ||
 			section == "display_refresh_rate_override" ||
