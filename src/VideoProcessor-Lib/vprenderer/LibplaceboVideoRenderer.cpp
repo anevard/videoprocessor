@@ -5777,12 +5777,12 @@ struct LibplaceboVideoRenderer::Impl
                 pl_tex_destroy(d3d11->gpu, &subtitleTemporalTexture);
 				pl_tex_destroy(d3d11->gpu, &statsOverlayTexture);
 				pl_tex_destroy(d3d11->gpu, &sweepOverlayTexture);
+				pl_tex_destroy(d3d11->gpu, &rawOutputTexture);
 				pl_tex_destroy(d3d11->gpu, &profileOverlayTexture);
 				pl_tex_destroy(d3d11->gpu, &sourceSubtitleTexture);
 				pl_tex_destroy(d3d11->gpu, &sourceMessageTexture);
 				pl_tex_destroy(d3d11->gpu, &sourceCuePanelTexture);
 				pl_tex_destroy(d3d11->gpu, &sourceCueBorderTexture);
-				pl_tex_destroy(d3d11->gpu, &rawOutputTexture);
 				for (pl_tex& texture : textures)
 					pl_tex_destroy(d3d11->gpu, &texture);
 			}
