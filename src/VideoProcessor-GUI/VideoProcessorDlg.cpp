@@ -593,6 +593,7 @@ const ShortcutDefinition SHORTCUT_DEFINITIONS[] =
 	{ "player_forward_30",     ID_COMMAND_PLAYER_FORWARD_30,      'L',       FCONTROL | FALT | FSHIFT },
 	{ "player_audio_next",     ID_COMMAND_PLAYER_AUDIO_NEXT,      'A',       FCONTROL | FALT },
 	{ "player_subtitles_next", ID_COMMAND_PLAYER_SUBTITLES_NEXT,  'U',       FCONTROL | FALT },
+	{ "capture_pattern",       ID_COMMAND_CAPTURE_PATTERN,        'T',       FCONTROL | FALT },
 	{ "video_conversion_off",  ID_COMMAND_VC_NONE,                'V',       0 },
 	{ "video_conversion_p010", ID_COMMAND_VC_P010,                'V',       FSHIFT },
 	{ "config_editor",         ID_COMMAND_CONFIG_EDITOR,          'S',       FCONTROL | FSHIFT },
@@ -2119,6 +2120,7 @@ BEGIN_MESSAGE_MAP(CVideoProcessorDlg, CDialog)
 	ON_COMMAND_RANGE(ID_COMMAND_CAPTURE_1, ID_COMMAND_CAPTURE_4, &CVideoProcessorDlg::OnSelectCaptureDevice)
 	ON_COMMAND(ID_COMMAND_CAPTURE_PLAYER, &CVideoProcessorDlg::OnCommandCapturePlayer)
 	ON_COMMAND_RANGE(ID_COMMAND_PLAYER_PLAY_PAUSE, ID_COMMAND_PLAYER_LAST, &CVideoProcessorDlg::OnCommandPlayerTransport)
+	ON_COMMAND(ID_COMMAND_CAPTURE_PATTERN, &CVideoProcessorDlg::OnCommandCapturePattern)
 
 
 
@@ -3139,6 +3141,23 @@ ConfigurationRpcProtocol::Frame CVideoProcessorDlg::HandleConfigurationRpc(
 				DebugLog::Log("Source plugin [%s] restart requested by Config", section.c_str());
 				OnBnClickedCaptureRestart();
 			}
+			Frame response;
+			response.operation = static_cast<uint16_t>(operation | ResponseFlag);
+			return response;
+		}
+		// Config's Pattern page, live: "pattern.<command>" goes to the
+		// pattern generator as "<command>" (e.g. "pattern.chart grey_steps").
+		if (name.rfind("pattern.", 0) == 0)
+		{
+			if (!SourcePluginBackend::IsSourcePluginNamed(m_captureDevice,
+				SourcePluginBackend::PATTERN_PLUGIN_NAME))
+				return ConfigurationRpcError(operation, "The pattern generator is not the active input.");
+			const std::string command = name.substr(8);
+			int32_t result = 0;
+			SourcePluginBackend::SendSourcePluginCommand(m_captureDevice, command.c_str(), &result);
+			if (result != 0)
+				return ConfigurationRpcError(operation, "The pattern generator refused \"" + command +
+					"\" (" + std::to_string(result) + "); vp.log says why.");
 			Frame response;
 			response.operation = static_cast<uint16_t>(operation | ResponseFlag);
 			return response;
@@ -9026,6 +9045,13 @@ void CVideoProcessorDlg::UpdateSourcePluginPlayerKeys()
 		keys.push_back(key);
 	}
 	SourcePluginBackend::SetPlayerKeys(keys, m_captureDevice);
+}
+
+void CVideoProcessorDlg::OnCommandCapturePattern()
+{
+	if (!SelectSourcePluginInput(SourcePluginBackend::PATTERN_PLUGIN_NAME))
+		DebugLog::Log("Pattern generator input key: no %s input listed",
+			SourcePluginBackend::PATTERN_PLUGIN_NAME);
 }
 
 void CVideoProcessorDlg::SelectCaptureDevice(int n)
