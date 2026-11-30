@@ -9660,6 +9660,17 @@ void CVideoProcessorDlg::CaptureRemove()
 	// (PatgenLowLatency.h); read before the device is released below.
 	const PatgenLowLatency::Event lowLatencyStop = PatgenLowLatency::StopEvent(
 		m_wantToRestartCapture, m_desiredCaptureDevice.IsEqualObject(m_captureDevice));
+	// The same restart keeps the pattern generator's chart (PatgenNoCrop.h,
+	// A470 (1)): the stopped generator shows it again at its next start, if
+	// its picture is the page's chart, and says so.
+	bool patgenChartKept = false;
+	if (lowLatencyStop == PatgenLowLatency::Event::InputRestarted &&
+		SourcePluginBackend::IsSourcePluginSection(m_captureDevice, SourcePluginBackend::PATTERN_SECTION))
+	{
+		int32_t result = -1;
+		SourcePluginBackend::SendSourcePluginCommand(m_captureDevice, PatgenNoCrop::KeepChartCommand, &result);
+		patgenChartKept = result == 0;
+	}
 
 	m_captureDeviceState = CaptureDeviceState::CAPTUREDEVICESTATE_UNKNOWN;
 	// The pattern generator's run ends with its device (PatgenSdrGamma.h): a
@@ -9680,15 +9691,26 @@ void CVideoProcessorDlg::CaptureRemove()
 	m_captureDevice = nullptr;
 
 	// The generator's chart ends with its input; the renderer is already gone,
-	// so the next one starts with the profiles VP holds (PatgenNoCrop.h).
-	if (!m_patgenExactCrop.empty())
+	// so the next one starts with the profiles VP holds (PatgenNoCrop.h). A
+	// chart kept through a restart keeps its crop and 1:1, so the next
+	// renderer is built with them at once; a source's own 1:1 request ends.
+	const bool oneToOneKept = patgenChartKept && m_patgenOneToOneChart;
+	if (!m_patgenExactCrop.empty() && patgenChartKept)
+		DebugLog::Log("PATGEN crop exactly to the chart: kept at %s, the input restarts with its chart",
+			m_patgenExactCrop.c_str());
+	else if (!m_patgenExactCrop.empty())
 		DebugLog::Log("PATGEN crop exactly to the chart: off, the input stopped; zoom and crop restored");
-	if (m_patgenOneToOne)
+	if (oneToOneKept)
+		DebugLog::Log("PATGEN 1:1 chart: on, kept, the input restarts with its chart; the next renderer starts 1:1");
+	else if (m_patgenOneToOne)
 		DebugLog::Log("PATGEN 1:1 chart: off, the input stopped; viewport and zoom restored");
-	m_patgenCropRatio.clear();
-	m_patgenExactCrop.clear();
-	m_patgenOneToOneChart = false;
-	m_patgenOneToOne = false;
+	if (!patgenChartKept)
+	{
+		m_patgenCropRatio.clear();
+		m_patgenExactCrop.clear();
+		m_patgenOneToOneChart = false;
+	}
+	m_patgenOneToOne = oneToOneKept;
 	m_sourceNativeRaster = false;
 	// The "Low latency" box (PatgenLowLatency.h) stays on through a restart of
 	// this same input, so the next renderer is built at low latency at once;

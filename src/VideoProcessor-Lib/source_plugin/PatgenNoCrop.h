@@ -39,6 +39,13 @@ namespace PatgenNoCrop
 	// The generator's answer to an aspect chart's ratio (A200).
 	constexpr const char* RatioCommand = "aspect_ratio";
 	constexpr const char* AspectPrefix = "aspect_";
+	// A restart of the generator's own input (A470 (1); the restart that
+	// keeps "Low latency", PatgenLowLatency::StopEvent): VP tells the stopped
+	// generator to show its chart again at the next start, and keeps that
+	// chart's crop and 1:1, so the next renderer is built with them. The
+	// generator answers 0 only when its picture is the page's chart; any
+	// other answer keeps nothing, as any other stop.
+	constexpr const char* KeepChartCommand = "keep_chart";
 
 	// The native-raster charts, shown 1:1 automatically (ledger A201,
 	// operator: "Yes, 1:1 automatically"): their 1-pixel lines mean nothing
