@@ -181,6 +181,8 @@ typedef struct vp_source_state {
                                    and R10L only); 0 = the encoding's own
                                    depth */
     vp_source_hdr10    hdr10;
+    uint32_t reserved;          /* left for another plugin's state flags;
+                                   VP reads nothing here */
     uint32_t field_order;       /* VP_SOURCE_FIELDS_*, filled only when
                                    struct_size covers it */
 } vp_source_state;
