@@ -2090,6 +2090,7 @@ BEGIN_MESSAGE_MAP(CVideoProcessorDlg, CDialog)
 	ON_MESSAGE(WM_MESSAGE_RENDERER_RESTART_REQUIRED, &CVideoProcessorDlg::OnMessageRendererRestartRequired)
 	ON_MESSAGE(WM_MESSAGE_RENDERER_QUEUE_CONTRACT_CHANGED, &CVideoProcessorDlg::OnMessageRendererQueueContractChanged)
 	ON_MESSAGE(WM_MESSAGE_CONFIGURATION_RPC_REQUEST, &CVideoProcessorDlg::OnConfigurationRpcRequest)
+	ON_MESSAGE(WM_MESSAGE_SOURCE_PLUGIN_HOST_CALL, &CVideoProcessorDlg::OnSourcePluginHostCall)
 	ON_MESSAGE(WM_MESSAGE_SOURCE_NATIVE_RASTER, &CVideoProcessorDlg::OnSourceNativeRaster)
 	ON_MESSAGE(WM_MODERN_OPERATOR_ACTION, &CVideoProcessorDlg::OnMessageModernOperatorAction)
 
@@ -3064,6 +3065,98 @@ LRESULT CVideoProcessorDlg::OnConfigurationRpcRequest(WPARAM id, LPARAM)
 	return 0;
 }
 
+// A source plugin's profile call, posted from its thread by SourcePluginHostCalls.
+LRESULT CVideoProcessorDlg::OnSourcePluginHostCall(WPARAM id, LPARAM)
+{
+	m_sourcePluginHostCalls.Run(static_cast<uint64_t>(id),
+		[this](SourcePluginHostCalls::Job& job) { RunSourcePluginHostJob(job); });
+	return 0;
+}
+
+// select_profile is a temporary pick: never saved, released back to exactly
+// what each group had. One the renderer keeps back is refused, every pick put back.
+void CVideoProcessorDlg::RunSourcePluginHostJob(SourcePluginHostCalls::Job& job)
+{
+	using Kind = SourcePluginHostCalls::Job::Kind;
+	if (m_wantToTerminate)
+	{
+		job.result = VP_SOURCE_ERROR_STATE;
+		return;
+	}
+	if (job.kind == Kind::Get)
+	{
+		const auto snapshot = m_profileRuntime.GetSnapshot();
+		const auto found = snapshot ?
+			snapshot->effectiveSelections.find(ConfigFile::NormalizeName(job.group)) :
+			RendererProfileConfig::Selections::const_iterator();
+		if (!snapshot || found == snapshot->effectiveSelections.end())
+		{
+			job.result = VP_SOURCE_ERROR_ARGUMENT;
+			return;
+		}
+		for (const std::string& profile : found->second)
+			job.profiles += (job.profiles.empty() ? "" : ",") + profile;
+		job.result = VP_SOURCE_OK;
+		return;
+	}
+	UnifiedProfileRuntime::SelectionResult result;
+	std::string error;
+	const bool ok = job.kind == Kind::Select ?
+		m_profileRuntime.SelectTemporaryProfile(job.group, job.profile,
+			GetUnifiedProfileSourceLookup(), result, error) :
+		m_profileRuntime.ReleaseTemporaryProfiles(GetUnifiedProfileSourceLookup(), result, error);
+	if (!ok)
+	{
+		DebugLog::Log("Source plugin profile %s refused: group=%s profile=%s (%s)",
+			job.kind == Kind::Select ? "pick" : "release", job.group.c_str(), job.profile.c_str(),
+			error.c_str());
+		job.result = VP_SOURCE_ERROR_ARGUMENT;
+		return;
+	}
+	DebugLog::Log(job.kind == Kind::Select ?
+		"Source plugin profile pick (temporary, not saved): %s = %s%s" :
+		"Source plugin profile picks released%s%s%s",
+		job.kind == Kind::Select ? job.group.c_str() : "",
+		job.kind == Kind::Select ? job.profile.c_str() : "",
+		result.changed ? "" : " (no change)");
+	// false: the renderer kept the selection back (SourcePluginKeptBack.h).
+	const auto apply = [this](const UnifiedProfileRuntime::SelectionResult& applied, const std::string& source)
+	{
+		bool queueReset = false;
+		for (const auto& selection : applied.selections)
+			queueReset = queueReset || (applied.snapshot &&
+				QueueProfileRestartPolicy::RequiresResetAfterManualSelection(
+					selection.group == "queue", applied.snapshot->queue.profile, true));
+		const bool taken = ApplyUnifiedProfileSnapshot(applied.snapshot, true, queueReset);
+		if (!EventActionLauncher::IsRenderingSelectionFeedback(
+			m_profileActionProcessActive.load(), applied.selections, false))
+			ScheduleUnifiedProfileActions(applied.actions);
+		if (queueReset)
+			QueueUnifiedQueueProfileReset(applied.snapshot, source);
+		return taken;
+	};
+	const bool keptBack = result.changed && !apply(result, "source-plugin:" + job.group);
+	const SourcePluginKeptBack::Answer answer =
+		SourcePluginKeptBack::ForSelection(job.kind == Kind::Release, result.changed, keptBack);
+	job.result = answer.result;
+	if (!keptBack)
+		return;
+	if (!answer.putBack)
+	{
+		DebugLog::Log("Source plugin profile picks released, but the renderer kept the change back "
+			"(its line above says why); it keeps the picks' settings until it takes a later change or rebuilds");
+		return;
+	}
+	UnifiedProfileRuntime::SelectionResult putBack;
+	const bool released = m_profileRuntime.ReleaseTemporaryProfiles(GetUnifiedProfileSourceLookup(), putBack, error);
+	const bool putBackTaken = released && (!putBack.changed || apply(putBack, "source-plugin:put back"));
+	DebugLog::Log("Source plugin profile pick refused: %s = %s, kept back by the renderer (its line above says why); "
+		"every pick of this plugin put back%s%s",
+		job.group.c_str(), job.profile.c_str(),
+		!released ? " FAILED: " : putBackTaken ? "" : ", but the renderer kept that back too",
+		released ? "" : error.c_str());
+}
+
 // A source plugin's 1:1 request, on or off: Screen and Zoom set aside as for a
 // native-raster chart.
 LRESULT CVideoProcessorDlg::OnSourceNativeRaster(WPARAM on, LPARAM)
@@ -3141,6 +3234,18 @@ ConfigurationRpcProtocol::Frame CVideoProcessorDlg::HandleConfigurationRpc(
 				DebugLog::Log("Source plugin [%s] restart requested by Config", section.c_str());
 				OnBnClickedCaptureRestart();
 			}
+			Frame response;
+			response.operation = static_cast<uint16_t>(operation | ResponseFlag);
+			return response;
+		}
+		// Ctrl+Alt+S from another PC. The dot keeps the name apart from a
+		// profile action's.
+		if (name == "vp.capture_rendered_output")
+		{
+			CString status;
+			if (!QueueRenderedOutputCapture(status))
+				return ConfigurationRpcError(operation,
+					ConfigurationRpcUtf8(static_cast<LPCWSTR>(status)));
 			Frame response;
 			response.operation = static_cast<uint16_t>(operation | ResponseFlag);
 			return response;
@@ -5193,6 +5298,7 @@ CVideoProcessorDlg::~CVideoProcessorDlg()
 {
 	m_configurationRpcServer.Stop();
 	SourcePluginHostServices::Set(nullptr);
+	m_sourcePluginHostCalls.Stop();
 	KillTimer(PROFILE_CHANGE_OVERLAY_TIMER_ID);
 	KillTimer(ANALYSIS_DIAGNOSTIC_STATUS_TIMER_ID);
 	KillTimer(PatgenSdrGamma::TimerId);
@@ -8257,6 +8363,13 @@ void CVideoProcessorDlg::OnCommandToggleStatsOverlay()
 void CVideoProcessorDlg::OnCommandCaptureRenderedOutput()
 {
 	CString status;
+	QueueRenderedOutputCapture(status);
+}
+
+// Ctrl+Alt+S, and Config's "vp.capture_rendered_output": one capture of the
+// next rendered frame, whatever the input.
+bool CVideoProcessorDlg::QueueRenderedOutputCapture(CString& status)
+{
 	const bool accepted = m_videoRenderer &&
 		m_videoRenderer->RequestRenderedOutputCapture(status);
 	if (status.IsEmpty())
@@ -8268,6 +8381,7 @@ void CVideoProcessorDlg::OnCommandCaptureRenderedOutput()
 		static_cast<LPCWSTR>(status));
 	OnRendererDetailString(
 		status, m_rendererGeneration.load(std::memory_order_acquire));
+	return accepted;
 }
 
 void CVideoProcessorDlg::OnCommandCaptureAnalysisDiagnostics(bool includeFrames)
@@ -14269,6 +14383,7 @@ BOOL CVideoProcessorDlg::OnInitDialog()
 		const ConfigurationRpcServer::DiscoveryInfo info{
 			identity.str(), ConfigurationRpcUtf8(std::wstring(computerName,
 				computerNameLength)), ConfigurationRpcUtf8(VERSION_DESCRIBE) };
+		m_sourcePluginHostCalls.Start(GetSafeHwnd(), WM_MESSAGE_SOURCE_PLUGIN_HOST_CALL);
 		SourcePluginHostServices::Set(&m_sourcePluginHostCalls);
 		std::string rpcError;
 		if (!m_configurationRpcServer.Start(GetSafeHwnd(),
@@ -15277,6 +15392,8 @@ void CVideoProcessorDlg::OnClose()
 	m_desiredCaptureDevice = nullptr;
 	m_wantToTerminate = true;
 	m_configurationRpcServer.Stop();
+	// A plugin's profile calls are refused from here; its readbacks time out.
+	m_sourcePluginHostCalls.Stop();
 	KillTimer(FULLSCREEN_FOCUS_TIMER_ID);
 	KillTimer(FULLSCREEN_ACTIVATION_TIMER_ID);
 	m_fullscreenActivation.Cancel();

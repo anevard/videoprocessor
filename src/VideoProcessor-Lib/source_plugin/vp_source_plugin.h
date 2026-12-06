@@ -21,6 +21,7 @@
  * comes once, on any thread, after the last release.
  * host->wait_presented on the plugin's own threads only: from send_command or
  * wait_frame it would wait on its own thread.
+ * host->readback, select_profile and get_profile: as wait_presented.
  *
  * Timestamps are on the plugin's clock, in clock_ticks_per_second ticks.
  *
@@ -163,6 +164,42 @@ typedef struct vp_source_frame {
     void*       handle;         /* opaque, for release_frame */
 } vp_source_frame;
 
+/* A rectangle of VP's output, in output pixels, top-left origin. */
+typedef struct vp_source_rect {
+    uint32_t x, y;
+    uint32_t width, height;
+} vp_source_rect;
+
+/* host->readback flags. */
+#define VP_SOURCE_READBACK_PNG  (1u << 0)   /* also write VP's whole-frame
+                                               capture of the same frame (as
+                                               Ctrl+Alt+S does); its path is
+                                               returned */
+
+/* What host->readback read: VP's output as it was about to be presented,
+ * after every stage of VP's processing, before the display. */
+typedef struct vp_source_readback {
+    uint32_t struct_size;       /* set by the plugin */
+    uint32_t bits;              /* the output's code depth: 10 (only 10-bit
+                                   R10G10B10A2 output can be read) */
+    uint64_t source_frame;      /* the frame counter read (at least the one
+                                   asked for) */
+    uint32_t output_width;      /* the whole output, pixels */
+    uint32_t output_height;
+    uint32_t min[3];            /* per channel R, G, B, over the rectangle */
+    uint32_t max[3];
+    double   mean[3];
+    uint64_t hash;              /* FNV-1a 64 of the rectangle's pixels as
+                                   bytes, row by row, on VP's own offset basis */
+    uint64_t vp_present;        /* VP's present count for the present it
+                                   rode; 0 if that present failed */
+    uint32_t dxgi_present_id;   /* DXGI's present count after it */
+    uint32_t reserved0;
+    char     png_path[520];     /* UTF-8; READBACK_PNG only, else empty:
+                                   the file VP is writing (it may still be
+                                   being written when readback returns) */
+} vp_source_readback;
+
 /* What host->wait_presented saw: a frame handed to the display. */
 typedef struct vp_source_presented {
     uint32_t struct_size;       /* set by the plugin */
@@ -189,6 +226,27 @@ typedef struct vp_source_host {
      * counter is source_frame or later, presented after this call began, into *out. */
     int32_t (*wait_presented)(void* context, uint64_t source_frame,
                               uint32_t timeout_ms, vp_source_presented* out);
+    /* Waits until VP has rendered a frame of this input whose
+     * counter is source_frame or later, reads rect of its output and
+     * returns its statistics in *out. A rect outside the output:
+     * VP_SOURCE_ERROR_ARGUMENT. One readback at a time per VP:
+     * VP_SOURCE_ERROR_STATE while another waits. */
+    int32_t (*readback)(void* context, uint64_t source_frame,
+                        const vp_source_rect* rect, uint32_t flags,
+                        uint32_t timeout_ms, vp_source_readback* out);
+    /* Selects profile in profile group group (as named in VP's
+     * configuration), as a keypress would, but never saved; VP applies it
+     * before returning. profile NULL releases every pick this plugin made:
+     * each group goes back to exactly what it had before the first one.
+     * VP_SOURCE_ERROR_STATE: VP's renderer kept the change back (its
+     * profile_update_mode never); a refused pick releases every pick made. */
+    int32_t (*select_profile)(void* context, const char* group_utf8,
+                              const char* profile_utf8);
+    /* The profiles in force in group, comma separated, into
+     * buffer (size bytes, NUL included); VP_SOURCE_ERROR_ARGUMENT when the
+     * group is unknown or the buffer too small. */
+    int32_t (*get_profile)(void* context, const char* group_utf8,
+                           char* buffer, uint32_t size);
 } vp_source_host;
 
 typedef struct vp_source_instance vp_source_instance;

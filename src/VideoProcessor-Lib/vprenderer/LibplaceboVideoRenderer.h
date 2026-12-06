@@ -137,6 +137,7 @@ public:
 	bool GetHdrStatus(RendererHdrStatus& status) const;
 	// A source plugin's present waits, shared by every renderer
 	// of this DLL; reached through the plugin's source exports, not IRenderer.
+	// Its readbacks too.
 	static class SourcePresentBroker& SourceBroker();
 	void SetRenderLoadDisplayRefreshRate(double refreshRateHz) override;
 	bool SupportsNativeStatsOverlay() const override { return true; }

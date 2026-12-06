@@ -34,6 +34,7 @@ namespace
 		VideoProcessorLibplaceboDestroyRendererFn destroyRenderer = nullptr;
 		VideoProcessorLibplaceboGetStartupReadinessFn startupReadiness = nullptr;
 		VideoProcessorLibplaceboGetHdrStatusFn getHdrStatus = nullptr; // optional
+		VideoProcessorLibplaceboSourceReadbackFn sourceReadback = nullptr;          // optional
 		VideoProcessorLibplaceboSourceWaitPresentedFn sourceWaitPresented = nullptr; // optional
 	};
 	// The DLL whose renderer was created last (its source exports serve a
@@ -149,6 +150,8 @@ namespace
 		}
 		result.getHdrStatus = reinterpret_cast<VideoProcessorLibplaceboGetHdrStatusFn>(
 			GetProcAddress(result.module, VP_LIBPLACEBO_HDR_STATUS_EXPORT));
+		result.sourceReadback = reinterpret_cast<VideoProcessorLibplaceboSourceReadbackFn>(
+			GetProcAddress(result.module, VP_LIBPLACEBO_SOURCE_READBACK_EXPORT));
 		result.sourceWaitPresented = reinterpret_cast<VideoProcessorLibplaceboSourceWaitPresentedFn>(
 			GetProcAddress(result.module, VP_LIBPLACEBO_SOURCE_PRESENTED_EXPORT));
 
@@ -202,6 +205,16 @@ void LibplaceboPluginVideoRenderer::RefreshLoggingOptions()
 bool LibplaceboPluginVideoRenderer::IsAvailable()
 {
 	return GetPlugin().module != nullptr;
+}
+
+
+int32_t LibplaceboPluginVideoRenderer::SourceReadback(uint64_t sourceFrame,
+	const vp_source_rect& rect, uint32_t flags, uint32_t timeoutMs, vp_source_readback& out)
+{
+	const PluginExports* plugin = sourceExports.load(std::memory_order_acquire);
+	if (!plugin || !plugin->sourceReadback)
+		return VP_SOURCE_ERROR_UNSUPPORTED;
+	return plugin->sourceReadback(sourceFrame, &rect, flags, timeoutMs, &out);
 }
 
 

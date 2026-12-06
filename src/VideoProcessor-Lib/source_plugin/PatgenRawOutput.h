@@ -24,12 +24,15 @@ namespace PatgenRawOutput
 	// The page's other live switches, read the same way.
 	constexpr const char* OneToOneStateCommand = "one_to_one_state";
 	constexpr const char* OneToOneOff = "ColourSpace patches 1:1 is off.";
+	constexpr const char* LoopArmStateCommand = "loop_arm_state";
+	constexpr const char* LoopArmOff = "The loopback harness is not armed.";
 
 	// nullptr for anything but a state command.
 	inline const char* OffTextFor(const std::string& command)
 	{
 		if (command == StateCommand) return Off;
 		if (command == OneToOneStateCommand) return OneToOneOff;
+		if (command == LoopArmStateCommand) return LoopArmOff;
 		return nullptr;
 	}
 }

@@ -92,6 +92,15 @@ VideoProcessorLibplaceboGetHdrStatus(
 }
 
 extern "C" __declspec(dllexport) int32_t __cdecl
+VideoProcessorLibplaceboSourceReadback(uint64_t sourceFrame, const vp_source_rect* rect,
+	uint32_t flags, uint32_t timeoutMs, vp_source_readback* out)
+{
+	if (!rect || !out || out->struct_size == 0)
+		return VP_SOURCE_ERROR_ARGUMENT;
+	return LibplaceboVideoRenderer::SourceBroker().Readback(sourceFrame, *rect, flags, timeoutMs, *out);
+}
+
+extern "C" __declspec(dllexport) int32_t __cdecl
 VideoProcessorLibplaceboSourceWaitPresented(uint64_t sourceFrame, uint32_t timeoutMs,
 	vp_source_presented* out)
 {

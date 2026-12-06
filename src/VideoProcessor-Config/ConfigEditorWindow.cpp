@@ -11503,7 +11503,20 @@ QWidget* ConfigEditorWindow::createPatternPage()
             QStringLiteral("one_to_one"),
             PatgenRawOutput::OneToOneStateCommand, PatgenRawOutput::OneToOneOff);
 
+        // Armed, a "loop run" request may start a run; off at every VP start.
+        QVBoxLayout* loopback = addPatternGroup(patchesBodyLayout, QStringLiteral("Loopback"), nullptr, true);
+        auto* armed = new QCheckBox(QStringLiteral("Armed: a run request may start a measurement run"));
+        armed->setObjectName(QStringLiteral("config.pattern.loop_arm"));
+        const auto readLoopArm = liveSwitch(loopback, armed, QStringLiteral("Armed"),
+            QStringLiteral("While armed, a request sent to VP starts a run of the named request file from the build's "
+                "loopback\\requests folder; the generator steps its patches and records what VP put on its output. "
+                "Off: every run request is refused. Off whenever VP starts."),
+            QStringLiteral("loop_arm"),
+            PatgenRawOutput::LoopArmStateCommand, PatgenRawOutput::LoopArmOff);
+        loopback->addWidget(helpLabel(QStringLiteral(
+            "A run uses this page's Gamut and Depth and range, and sets 1:1 and raw output itself.")));
         std::vector<QCheckBox*> patchesSwitches{ oneToOne };
+        patchesSwitches.push_back(armed);
         listSwitchesOn(patchesToggle, patchesSwitches);
         const std::function<void()> readRaw = readPatternRawOutput_;
         readPatternRawOutput_ = [readRaw, readOneToOne, readLowLatency]
@@ -11511,6 +11524,12 @@ QWidget* ConfigEditorWindow::createPatternPage()
             readRaw();
             readOneToOne();
             readLowLatency();
+        };
+        const std::function<void()> readUnarmed = readPatternRawOutput_;
+        readPatternRawOutput_ = [readUnarmed, readLoopArm]
+        {
+            readUnarmed();
+            readLoopArm();
         };
     }
 
