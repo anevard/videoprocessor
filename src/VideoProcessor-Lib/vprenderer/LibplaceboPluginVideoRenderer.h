@@ -17,6 +17,9 @@ public:
 
 	// A source plugin's present waits (vp_source_plugin.h),
 	// from the last-created renderer's DLL, blocking; else VP_SOURCE_ERROR_UNSUPPORTED.
+	// Its readbacks are served the same way.
+	static int32_t SourceReadback(uint64_t sourceFrame, const vp_source_rect& rect,
+		uint32_t flags, uint32_t timeoutMs, vp_source_readback& out);
 	static int32_t SourceWaitPresented(uint64_t sourceFrame, uint32_t timeoutMs,
 		vp_source_presented& out);
 
