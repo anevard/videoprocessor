@@ -991,6 +991,7 @@ protected:
 	// Helpers
 	void RefreshCaptureDeviceList();
 
+	afx_msg void OnCommandCapturePattern();
 	afx_msg void OnSelectCaptureDevice(UINT nID); // Handler for ON_COMMAND_RANGE
 	afx_msg void OnCommandCapturePlayer();
 	// Selects the input of the source plugin declaring that cfg section; false if none is listed.
