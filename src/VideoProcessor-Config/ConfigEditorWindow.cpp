@@ -11601,6 +11601,8 @@ QWidget* ConfigEditorWindow::createShortcutsPage()
         { "Stop", "player_stop", "Ctrl+Alt+X" },
         { "Previous", "player_previous", "Ctrl+Alt+B" },
         { "Next", "player_next", "Ctrl+Alt+N" },
+        { "Previous chapter", "player_chapter_back", "Ctrl+Alt+Shift+B" },
+        { "Next chapter", "player_chapter_forward", "Ctrl+Alt+Shift+N" },
         { "Back 10 s", "player_back_10", "Ctrl+Alt+J" },
         { "Forward 10 s", "player_forward_10", "Ctrl+Alt+L" },
         { "Back 30 s", "player_back_30", "Ctrl+Alt+Shift+J" },

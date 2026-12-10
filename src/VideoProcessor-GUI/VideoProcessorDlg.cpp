@@ -594,6 +594,8 @@ const ShortcutDefinition SHORTCUT_DEFINITIONS[] =
 	{ "player_stop",           ID_COMMAND_PLAYER_STOP,            'X',       FCONTROL | FALT },
 	{ "player_previous",       ID_COMMAND_PLAYER_PREVIOUS,        'B',       FCONTROL | FALT },
 	{ "player_next",           ID_COMMAND_PLAYER_NEXT,            'N',       FCONTROL | FALT },
+	{ "player_chapter_back",   ID_COMMAND_PLAYER_CHAPTER_BACK,    'B',       FCONTROL | FALT | FSHIFT },
+	{ "player_chapter_forward", ID_COMMAND_PLAYER_CHAPTER_FORWARD, 'N',      FCONTROL | FALT | FSHIFT },
 	{ "player_back_10",        ID_COMMAND_PLAYER_BACK_10,         'J',       FCONTROL | FALT },
 	{ "player_forward_10",     ID_COMMAND_PLAYER_FORWARD_10,      'L',       FCONTROL | FALT },
 	{ "player_back_30",        ID_COMMAND_PLAYER_BACK_30,         'J',       FCONTROL | FALT | FSHIFT },
@@ -2126,6 +2128,7 @@ BEGIN_MESSAGE_MAP(CVideoProcessorDlg, CDialog)
 	ON_COMMAND_RANGE(ID_COMMAND_CAPTURE_1, ID_COMMAND_CAPTURE_4, &CVideoProcessorDlg::OnSelectCaptureDevice)
 	ON_COMMAND(ID_COMMAND_CAPTURE_PLAYER, &CVideoProcessorDlg::OnCommandCapturePlayer)
 	ON_COMMAND_RANGE(ID_COMMAND_PLAYER_PLAY_PAUSE, ID_COMMAND_PLAYER_LAST, &CVideoProcessorDlg::OnCommandPlayerTransport)
+	ON_COMMAND_RANGE(ID_COMMAND_PLAYER_CHAPTER_BACK, ID_COMMAND_PLAYER_CHAPTER_FORWARD, &CVideoProcessorDlg::OnCommandPlayerTransport)
 
 
 
@@ -8970,7 +8973,7 @@ void CVideoProcessorDlg::OnCommandCapturePlayer()
 		DebugLog::Log("Player input key: no Player input listed");
 }
 
-// Player transport and track keys: the same commands as the remote page's buttons, sent
+// Player transport, chapter and track keys: the same commands as the remote page's buttons, sent
 // to the active input only when it is the Player.
 void CVideoProcessorDlg::OnCommandPlayerTransport(UINT nID)
 {
@@ -8981,7 +8984,8 @@ void CVideoProcessorDlg::OnCommandPlayerTransport(UINT nID)
 	};
 	static_assert(std::size(commands) == ID_COMMAND_PLAYER_LAST - ID_COMMAND_PLAYER_PLAY_PAUSE + 1,
 		"one command per Player transport key");
-	const char* command = commands[nID - ID_COMMAND_PLAYER_PLAY_PAUSE];
+	const char* command = nID == ID_COMMAND_PLAYER_CHAPTER_BACK ? "chapter -1" :
+		nID == ID_COMMAND_PLAYER_CHAPTER_FORWARD ? "chapter 1" : commands[nID - ID_COMMAND_PLAYER_PLAY_PAUSE];
 
 	if (!SourcePluginBackend::IsSourcePluginSection(m_captureDevice, SourcePluginBackend::PLAYER_SECTION) ||
 		!SourcePluginBackend::SendSourcePluginCommand(m_captureDevice, command))
@@ -8994,8 +8998,8 @@ void CVideoProcessorDlg::UpdateSourcePluginPlayerKeys()
 	std::vector<SourcePluginBackend::PlayerKey> keys;
 	for (const auto& definition : SHORTCUT_DEFINITIONS)
 	{
-		if (definition.command < ID_COMMAND_PLAYER_PLAY_PAUSE ||
-			definition.command > ID_COMMAND_PLAYER_LAST)
+		if ((definition.command < ID_COMMAND_PLAYER_PLAY_PAUSE || definition.command > ID_COMMAND_PLAYER_LAST) &&
+			definition.command != ID_COMMAND_PLAYER_CHAPTER_BACK && definition.command != ID_COMMAND_PLAYER_CHAPTER_FORWARD)
 			continue;
 		SourcePluginBackend::PlayerKey key = { definition.configKey, {} };
 		for (const ACCEL& accelerator : m_configuredAccelerators)
